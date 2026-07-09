@@ -12,9 +12,9 @@
 
 .timer {
   position: absolute;
-  top: 20px;
-  right: 20px;
-  font-size: 24px;
+  top: 10px;
+  right: 10px;
+  font-size: clamp(16px, 3vw, 24px);
   color: #ff3333;
   text-shadow: 0 0 10px #ff0000;
   z-index: 10;
@@ -22,8 +22,8 @@
 
 .message {
   position: absolute;
-  bottom: 60px;
-  font-size: 18px;
+  bottom: 40px;
+  font-size: clamp(14px, 2.5vw, 18px);
   color: #aaaacc;
   text-shadow: 0 0 5px #4444ff;
   z-index: 10;
@@ -34,7 +34,7 @@
   top: 50%;
   left: 50%;
   transform: translate(-50%, -50%);
-  font-size: 32px;
+  font-size: clamp(24px, 5vw, 32px);
   color: #ff0000;
   text-shadow: 0 0 20px #ff0000;
   animation: pulse 0.5s infinite;
@@ -48,8 +48,9 @@
 
 .room {
   position: relative;
-  width: 800px;
-  height: 600px;
+  width: 100%;
+  max-width: 800px;
+  height: min(600px, calc(100vw * 0.75));
   background: linear-gradient(to bottom, #1a0a0a, #2a1a1a);
   border: 3px solid #333;
   overflow: hidden;
@@ -60,8 +61,8 @@
   top: -10px;
   left: 50%;
   transform: translateX(-50%);
-  width: 20px;
-  height: 20px;
+  width: clamp(15px, 3vw, 20px);
+  height: clamp(15px, 3vw, 20px);
   background: #ffdd44;
   border-radius: 50%;
   box-shadow: 0 0 30px #ffdd44, 0 0 60px #ffaa00;
@@ -73,21 +74,21 @@
 
 .door {
   position: absolute;
-  top: 50px;
-  width: 120px;
-  height: 350px;
+  top: 40px;
+  width: clamp(80px, 15vw, 120px);
+  height: clamp(200px, 35vh, 350px);
   background: linear-gradient(to right, #3a2a2a, #4a3a3a);
   border: 2px solid #555;
   cursor: pointer;
   transition: all 0.3s;
 }
 
-.door.focused {
-  box-shadow: 0 0 20px #ffaa00;
+.left-door {
+  left: 5px;
 }
 
-.left-door {
-  left: 10px;
+.right-door {
+  right: 5px;
 }
 
 .right-door {
@@ -119,7 +120,7 @@
   top: 50%;
   left: 50%;
   transform: translate(-50%, -50%);
-  font-size: 80px;
+  font-size: clamp(40px, 8vw, 80px);
   animation: monsterAppear 1s ease-in;
 }
 
@@ -130,11 +131,11 @@
 
 .cabinet {
   position: absolute;
-  bottom: 50px;
+  bottom: 30px;
   left: 50%;
   transform: translateX(-50%);
-  width: 200px;
-  height: 150px;
+  width: clamp(150px, 25vw, 200px);
+  height: clamp(100px, 15vh, 150px);
   background: linear-gradient(to right, #4a3a2a, #5a4a3a);
   border: 3px solid #666;
   cursor: pointer;
@@ -166,16 +167,16 @@
 
 .player {
   position: absolute;
-  bottom: 100px;
-  width: 40px;
-  height: 60px;
+  bottom: clamp(60px, 12vh, 100px);
+  width: clamp(30px, 5vw, 40px);
+  height: clamp(45px, 7vw, 60px);
   background: #888;
   border-radius: 50%;
   transition: all 0.3s;
 }
 
 .player.left {
-  left: 100px;
+  left: clamp(40px, 8vw, 100px);
 }
 
 .player.center {
@@ -184,14 +185,15 @@
 }
 
 .player.right {
-  right: 100px;
+  right: clamp(40px, 8vw, 100px);
 }
 
 .controls {
-  margin-top: 20px;
-  font-size: 14px;
+  margin-top: 15px;
+  font-size: clamp(12px, 2vw, 14px);
   color: #888;
   text-align: center;
+  padding: 0 10px;
 }
 
 .game-over, .game-win {
@@ -208,27 +210,27 @@
 }
 
 .game-over h1 {
-  font-size: 72px;
+  font-size: clamp(36px, 6vw, 72px);
   color: #ff0000;
   text-shadow: 0 0 30px #ff0000;
   animation: pulse 0.3s infinite;
 }
 
 .game-win h1 {
-  font-size: 48px;
+  font-size: clamp(28px, 5vw, 48px);
   color: #44ff44;
   text-shadow: 0 0 20px #44ff44;
 }
 
 .game-over p, .game-win p {
-  font-size: 24px;
+  font-size: clamp(16px, 3vw, 24px);
   margin: 20px 0;
   color: #ccc;
 }
 
 .game-over button, .game-win button {
-  padding: 15px 30px;
-  font-size: 20px;
+  padding: clamp(10px, 2vw, 15px) clamp(20px, 4vw, 30px);
+  font-size: clamp(16px, 3vw, 20px);
   background: #333;
   color: white;
   border: 2px solid #666;
@@ -241,16 +243,17 @@
 }
 
 .action-buttons {
-  margin-top: 20px;
+  margin-top: 15px;
   display: flex;
-  gap: 15px;
+  gap: clamp(8px, 2vw, 15px);
   justify-content: center;
   flex-wrap: wrap;
+  padding: 0 10px;
 }
 
 .action-btn {
-  padding: 12px 24px;
-  font-size: 16px;
+  padding: clamp(8px, 2vw, 12px) clamp(16px, 3vw, 24px);
+  font-size: clamp(13px, 2.5vw, 16px);
   background: #3a2a2a;
   color: white;
   border: 2px solid #ff6600;
@@ -311,21 +314,21 @@
 }
 
 .start-screen h1 {
-  font-size: 48px;
+  font-size: clamp(28px, 5vw, 48px);
   color: #ff3333;
   text-shadow: 0 0 20px #ff0000;
   margin-bottom: 20px;
 }
 
 .start-screen p {
-  font-size: 20px;
+  font-size: clamp(16px, 3vw, 20px);
   margin: 10px 0;
   color: #aaa;
 }
 
 .start-btn {
-  padding: 20px 40px;
-  font-size: 24px;
+  padding: clamp(15px, 3vw, 20px) clamp(30px, 6vw, 40px);
+  font-size: clamp(18px, 4vw, 24px);
   background: #3a2a2a;
   color: white;
   border: 3px solid #ff6600;
@@ -342,4 +345,154 @@
 
 .start-btn:active {
   transform: scale(0.95);
+}
+
+/* ===== Responsive Breakpoints ===== */
+
+/* Mobile phones (max-width: 480px) */
+@media screen and (max-width: 480px) {
+  .room {
+    height: min(400px, calc(100vw * 0.6));
+    max-width: 100%;
+  }
+
+  .door {
+    width: clamp(50px, 20vw, 80px);
+    height: clamp(150px, 30vh, 250px);
+    top: 30px;
+  }
+
+  .cabinet {
+    width: clamp(100px, 30vw, 160px);
+    height: clamp(70px, 12vh, 120px);
+    bottom: 20px;
+  }
+
+  .player.left {
+    left: 20px;
+  }
+
+  .player.right {
+    right: 20px;
+  }
+
+  .action-buttons {
+    gap: 6px;
+  }
+
+  .action-btn {
+    padding: 6px 12px;
+    font-size: 12px;
+  }
+
+  .timer {
+    top: 5px;
+    right: 5px;
+    font-size: 14px;
+  }
+
+  .message {
+    bottom: 30px;
+    font-size: 12px;
+  }
+
+  .controls {
+    font-size: 11px;
+  }
+}
+
+/* Mobile phones (481px - 768px) */
+@media screen and (min-width: 481px) and (max-width: 768px) {
+  .room {
+    height: min(500px, calc(100vw * 0.7));
+    max-width: 100%;
+  }
+
+  .door {
+    width: clamp(60px, 18vw, 100px);
+    height: clamp(180px, 32vh, 300px);
+  }
+
+  .cabinet {
+    width: clamp(120px, 25vw, 180px);
+    height: clamp(80px, 14vh, 130px);
+  }
+
+  .action-btn {
+    padding: 8px 16px;
+    font-size: 14px;
+  }
+
+  .timer {
+    font-size: 18px;
+  }
+
+  .message {
+    font-size: 15px;
+  }
+}
+
+/* Tablets (769px - 1024px) */
+@media screen and (min-width: 769px) and (max-width: 1024px) {
+  .room {
+    height: min(550px, calc(100vw * 0.7));
+    max-width: 90%;
+  }
+
+  .door {
+    width: clamp(80px, 14vw, 110px);
+    height: clamp(200px, 33vh, 320px);
+  }
+
+  .cabinet {
+    width: clamp(140px, 22vw, 190px);
+    height: clamp(90px, 15vh, 140px);
+  }
+
+  .action-btn {
+    padding: 10px 20px;
+    font-size: 15px;
+  }
+}
+
+/* Large screens (1025px - 1400px) */
+@media screen and (min-width: 1025px) and (max-width: 1400px) {
+  .room {
+    max-width: 90%;
+    height: min(600px, calc(100vw * 0.75));
+  }
+
+  .door {
+    width: clamp(90px, 13vw, 120px);
+  }
+
+  .cabinet {
+    width: clamp(160px, 23vw, 200px);
+  }
+}
+
+/* Very large screens (1401px+) */
+@media screen and (min-width: 1401px) {
+  .room {
+    max-width: 95%;
+    height: min(700px, calc(100vw * 0.8));
+  }
+
+  .door {
+    width: clamp(100px, 12vw, 140px);
+    height: clamp(230px, 36vh, 380px);
+  }
+
+  .cabinet {
+    width: clamp(170px, 24vw, 220px);
+    height: clamp(110px, 16vh, 160px);
+  }
+
+  .timer {
+    font-size: 28px;
+  }
+
+  .monster-alert {
+    font-size: 36px;
+  }
 }
