@@ -290,16 +290,43 @@
 
 .mon .head {
   transform-origin: 0px 50px;
-  animation: tilt 5s ease-in-out infinite;
+  animation: jerk 4.6s steps(1) infinite;
 }
 
-@keyframes tilt {
-  0%,
-  100% {
-    transform: rotate(-3deg);
+@keyframes jerk {
+  0% {
+    transform: rotate(0deg);
   }
-  50% {
+  12% {
+    transform: rotate(-7deg);
+  }
+  14% {
     transform: rotate(4deg);
+  }
+  16% {
+    transform: rotate(-2deg);
+  }
+  18%,
+  100% {
+    transform: rotate(0deg);
+  }
+}
+
+.mon .eye-spark {
+  animation: sparkFlicker 1.7s steps(1) infinite;
+}
+
+@keyframes sparkFlicker {
+  0%,
+  60% {
+    opacity: 1;
+  }
+  65% {
+    opacity: 0.2;
+  }
+  70%,
+  100% {
+    opacity: 1;
   }
 }
 
@@ -337,12 +364,12 @@
 }
 
 .mon .ear-l {
-  transform-origin: -37px -28px;
+  transform-origin: -32px -74px;
   animation: twitch 3.2s ease-in-out infinite;
 }
 
 .mon .ear-r {
-  transform-origin: 37px -28px;
+  transform-origin: 44px -74px;
   animation: twitch 3.2s ease-in-out infinite 0.6s;
 }
 

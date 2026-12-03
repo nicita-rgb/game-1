@@ -44,9 +44,9 @@ export const CLOCK = ['12 AM', '1 AM', '2 AM', '3 AM', '4 AM', '5 AM', '6 AM'];
 export const LIGHT_RADIUS = 120;
 
 export const MONSTER_SCALE: Record<MonsterKind, number> = {
-  bear: 0.85,
+  bear: 0.8,
   bunny: 0.8,
-  shadow: 0.95,
+  shadow: 0.8,
 };
 
 export const ENTRANCES: Record<EntranceId, { view: number; anchor: { x: number; y: number }; kind: MonsterKind }> = {
