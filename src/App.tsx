@@ -8,6 +8,7 @@ import {
   CLOCK,
   LIGHT_RADIUS,
   NIGHT_LENGTH,
+  autoOpenDelay,
   createWorld,
   isRushing,
   startNight,
@@ -26,25 +27,38 @@ const LABELS: Record<EntranceId, string> = {
 const VIEW_ENTRANCE: EntranceId[] = ['left', 'closet', 'right'];
 const ENTRANCE_ORDER: EntranceId[] = ['left', 'closet', 'right'];
 
+function clamp(value: number, min: number, max: number): number {
+  return Math.min(max, Math.max(min, value));
+}
+
 function statusOf(e: Entrance): { text: string; cls: string } {
   if (isRushing(e)) return { text: 'ОПАСНО', cls: 'danger' };
   if (e.monster?.stage === 'door') return { text: 'стук', cls: 'knock' };
   return { text: 'тихо', cls: 'calm' };
 }
 
+function spot(w: World, radius: number): { x: string; y: string; rx: string; ry: string } {
+  return {
+    x: `${(w.pointer.x / 1000) * 100}%`,
+    y: `${(w.pointer.y / 600) * 100}%`,
+    rx: `${(radius / 1000) * 100}%`,
+    ry: `${(radius / 600) * 100}%`,
+  };
+}
+
 function darkness(w: World, radius: number): CSSProperties {
   const base = 'rgba(3, 1, 8, 0.9)';
   if (!w.lit) return { backgroundColor: base };
-  const x = (w.pointer.x / 1000) * 100;
-  const y = (w.pointer.y / 600) * 100;
-  const rx = (radius / 1000) * 100;
-  const ry = (radius / 600) * 100;
+  const s = spot(w, radius);
+  const mask = `radial-gradient(ellipse ${s.rx} ${s.ry} at ${s.x} ${s.y}, transparent 45%, #000 75%)`;
+  return { backgroundColor: base, maskImage: mask, WebkitMaskImage: mask };
+}
+
+function glow(w: World, radius: number): CSSProperties {
+  if (!w.lit) return {};
+  const s = spot(w, radius);
   return {
-    backgroundColor: 'transparent',
-    backgroundImage: [
-      `radial-gradient(ellipse ${rx}% ${ry}% at ${x}% ${y}%, rgba(0,0,0,0) 0%, rgba(0,0,0,0) 45%, rgba(3,1,8,0.6) 75%, ${base} 100%)`,
-      `radial-gradient(ellipse ${rx}% ${ry}% at ${x}% ${y}%, rgba(255,205,130,0.16), rgba(255,205,130,0) 100%)`,
-    ].join(', '),
+    backgroundImage: `radial-gradient(ellipse ${s.rx} ${s.ry} at ${s.x} ${s.y}, rgba(255,205,130,0.16), rgba(255,205,130,0) 100%)`,
   };
 }
 
@@ -58,6 +72,7 @@ function formatRemaining(time: number): string {
 export default function App() {
   const worldRef = useRef<World>(createWorld());
   const stageRef = useRef<HTMLDivElement>(null);
+  const pointerIdRef = useRef<number | null>(null);
   const [, redraw] = useReducer((n: number) => n + 1, 0);
 
   useEffect(() => {
@@ -110,11 +125,11 @@ export default function App() {
 
   const toStage = (clientX: number, clientY: number) => {
     const rect = stageRef.current?.getBoundingClientRect();
-    if (!rect) return null;
-    return {
-      x: ((clientX - rect.left) / rect.width) * 1000,
-      y: ((clientY - rect.top) / rect.height) * 600,
-    };
+    if (!rect || rect.width === 0 || rect.height === 0) return null;
+    const x = clamp(((clientX - rect.left) / rect.width) * 1000, 0, 1000);
+    const y = clamp(((clientY - rect.top) / rect.height) * 600, 0, 600);
+    if (!Number.isFinite(x) || !Number.isFinite(y)) return null;
+    return { x, y };
   };
 
   const onPointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
@@ -123,18 +138,22 @@ export default function App() {
     const p = toStage(e.clientX, e.clientY);
     if (!p) return;
     e.currentTarget.setPointerCapture(e.pointerId);
+    pointerIdRef.current = e.pointerId;
     w.pointer = { x: p.x, y: p.y, down: true };
   };
 
   const onPointerMove = (e: ReactPointerEvent<HTMLDivElement>) => {
+    const w = worldRef.current;
+    if (w.pointer.down && e.pointerId !== pointerIdRef.current) return;
     const p = toStage(e.clientX, e.clientY);
     if (!p) return;
-    const w = worldRef.current;
     w.pointer.x = p.x;
     w.pointer.y = p.y;
   };
 
-  const onPointerUp = () => {
+  const onPointerUp = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if (e.pointerId !== pointerIdRef.current) return;
+    pointerIdRef.current = null;
     worldRef.current.pointer.down = false;
   };
 
@@ -160,8 +179,9 @@ export default function App() {
               <kbd>Q</kbd> / <kbd>E</kbd> — закрыть левую / правую дверь, <kbd>Пробел</kbd> — шкаф
             </li>
             <li>Зажми кнопку мыши или палец на экране — фонарик. Води им, чтобы светить</li>
+            <li>Фонарик не заряжается, поэтому береги батарею</li>
             <li>Монстр в проёме отступает, если посветить на него около секунды</li>
-            <li>Не дай ему добраться до кровати. Закрытая дверь его задержит</li>
+            <li>Закрытая дверь задерживает монстра, но через несколько секунд она откроется сама</li>
           </ul>
           <button className="big-btn" onClick={start}>
             Начать ночь
@@ -211,8 +231,18 @@ export default function App() {
 
   return (
     <div className="app">
-      <div className="stage" ref={stageRef} onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerUp} onContextMenu={(e) => e.preventDefault()}>
+      <div
+        className="stage"
+        ref={stageRef}
+        onPointerDown={onPointerDown}
+        onPointerMove={onPointerMove}
+        onPointerUp={onPointerUp}
+        onPointerCancel={onPointerUp}
+        onLostPointerCapture={onPointerUp}
+        onContextMenu={(e) => e.preventDefault()}
+      >
         <Scene world={w} />
+        <div className="glow" style={glow(w, radius)} />
         <div className="darkness" style={darkness(w, radius)} />
         <div className="vignette" />
 
@@ -238,9 +268,14 @@ export default function App() {
         {ENTRANCE_ORDER.map((id) => {
           const e = w.entrances[id];
           const s = statusOf(e);
+          const countdown =
+            id !== 'closet' && !e.open
+              ? ` · откроется через ${Math.ceil(autoOpenDelay(w.hour) - e.closedTimer)} с`
+              : '';
           return (
             <span key={id} className={`chip ${s.cls}`}>
-              {LABELS[id]}: {e.open ? 'открыта' : 'закрыта'} · {s.text}
+              {LABELS[id]}: {e.open ? 'открыта' : 'закрыта'}
+              {countdown} · {s.text}
             </span>
           );
         })}
@@ -258,7 +293,9 @@ export default function App() {
         </button>
       </div>
 
-      <p className="hint">Зажми мышь или палец на сцене, чтобы светить фонариком. Батарея: {Math.round(w.battery)}%</p>
+      <p className="hint">
+        Зажми мышь или палец на сцене, чтобы светить фонариком. Батарея: {Math.round(w.battery)}%, не заряжается
+      </p>
     </div>
   );
 }

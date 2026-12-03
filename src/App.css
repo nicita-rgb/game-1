@@ -47,11 +47,11 @@
   pointer-events: none;
 }
 
+.glow,
 .darkness {
   position: absolute;
   inset: 0;
   pointer-events: none;
-  transition: background-color 0.2s;
 }
 
 .vignette {

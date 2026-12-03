@@ -20,6 +20,7 @@ export interface Entrance {
   tick: number;
   knock: number;
   shake: number;
+  closedTimer: number;
 }
 
 export interface World {
@@ -57,6 +58,7 @@ export const ENTRANCES: Record<EntranceId, { view: number; anchor: { x: number; 
 export const ENTRANCE_IDS: EntranceId[] = ['left', 'closet', 'right'];
 
 const HOUR_LENGTH = NIGHT_LENGTH / 6;
+const BATTERY_DRAIN = 1.25;
 const SCARE_TIME = 0.9;
 const SCARE_DURATION = 1.6;
 
@@ -100,6 +102,7 @@ function createEntrance(id: EntranceId): Entrance {
     tick: 2 + Math.random() * 2,
     knock: 0,
     shake: 0,
+    closedTimer: 0,
   };
 }
 
@@ -134,6 +137,10 @@ function advanceChance(hour: number): number {
 
 function rushDuration(hour: number): number {
   return Math.max(3, 6 - hour * 0.55);
+}
+
+export function autoOpenDelay(hour: number): number {
+  return Math.max(3, 6 - hour * 0.5);
 }
 
 function distance(a: { x: number; y: number }, b: { x: number; y: number }): number {
@@ -205,7 +212,7 @@ export function updateWorld(w: World, dt: number) {
   }
 
   w.lit = w.pointer.down && w.battery > 0;
-  w.battery = w.lit ? Math.max(0, w.battery - 7 * dt) : Math.min(100, w.battery + 2.5 * dt);
+  if (w.lit) w.battery = Math.max(0, w.battery - BATTERY_DRAIN * dt);
 
   for (const id of ENTRANCE_IDS) {
     if (w.phase !== 'playing') break;
@@ -228,6 +235,19 @@ function updateEntrance(w: World, e: Entrance, dt: number) {
   const hour = w.hour;
   const spot = ENTRANCES[e.id];
   e.shake = Math.max(0, e.shake - dt);
+
+  if (e.id !== 'closet') {
+    if (e.open) {
+      e.closedTimer = 0;
+    } else {
+      e.closedTimer += dt;
+      if (e.closedTimer >= autoOpenDelay(hour)) {
+        e.open = true;
+        e.closedTimer = 0;
+        creak();
+      }
+    }
+  }
 
   const m = e.monster;
   if (!m) {
