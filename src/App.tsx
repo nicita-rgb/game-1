@@ -1,326 +1,264 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useEffect, useReducer, useRef } from 'react';
+import type { CSSProperties, PointerEvent as ReactPointerEvent } from 'react';
 import './App.css';
+import { Scene } from './components/Scene';
+import { Jumpscare } from './components/Monsters';
+import { initAudio } from './game/audio';
+import {
+  CLOCK,
+  LIGHT_RADIUS,
+  NIGHT_LENGTH,
+  createWorld,
+  isRushing,
+  startNight,
+  toggleEntrance,
+  turn,
+  updateWorld,
+} from './game/world';
+import type { Entrance, EntranceId, World } from './game/world';
 
-// Game states
-type GameState = 'playing' | 'gameover' | 'win';
+const LABELS: Record<EntranceId, string> = {
+  left: 'Левая дверь',
+  closet: 'Шкаф',
+  right: 'Правая дверь',
+};
 
-interface MonsterState {
-  doorLeft: boolean;
-  doorRight: boolean;
-  cabinet: boolean;
-  visible: boolean;
+const VIEW_ENTRANCE: EntranceId[] = ['left', 'closet', 'right'];
+const ENTRANCE_ORDER: EntranceId[] = ['left', 'closet', 'right'];
+
+function statusOf(e: Entrance): { text: string; cls: string } {
+  if (isRushing(e)) return { text: 'ОПАСНО', cls: 'danger' };
+  if (e.monster?.stage === 'door') return { text: 'стук', cls: 'knock' };
+  return { text: 'тихо', cls: 'calm' };
+}
+
+function darkness(w: World, radius: number): CSSProperties {
+  const base = 'rgba(3, 1, 8, 0.9)';
+  if (!w.lit) return { backgroundColor: base };
+  const x = (w.pointer.x / 1000) * 100;
+  const y = (w.pointer.y / 600) * 100;
+  const rx = (radius / 1000) * 100;
+  const ry = (radius / 600) * 100;
+  return {
+    backgroundColor: 'transparent',
+    backgroundImage: [
+      `radial-gradient(ellipse ${rx}% ${ry}% at ${x}% ${y}%, rgba(0,0,0,0) 0%, rgba(0,0,0,0) 45%, rgba(3,1,8,0.6) 75%, ${base} 100%)`,
+      `radial-gradient(ellipse ${rx}% ${ry}% at ${x}% ${y}%, rgba(255,205,130,0.16), rgba(255,205,130,0) 100%)`,
+    ].join(', '),
+  };
+}
+
+function formatRemaining(time: number): string {
+  const left = Math.max(0, Math.ceil(NIGHT_LENGTH - time));
+  const m = Math.floor(left / 60);
+  const s = left % 60;
+  return `${m}:${s.toString().padStart(2, '0')}`;
 }
 
 export default function App() {
-  const [gameState, setGameState] = useState<GameState>('playing');
-  const [timeLeft, setTimeLeft] = useState(300); // 5 minutes in seconds
-  const [gameStarted, setGameStarted] = useState(false);
-  const [monsters, setMonsters] = useState<MonsterState>({
-    doorLeft: false,
-    doorRight: false,
-    cabinet: false,
-    visible: false,
-  });
-  const [flashlight, setFlashlight] = useState(false);
-  const [doorsClosed, setDoorsClosed] = useState({ left: false, right: false });
-  const [cabinetOpen, setCabinetOpen] = useState(false);
-  const [playerPosition, setPlayerPosition] = useState<'left' | 'center' | 'right'>('center');
-  const [monsterAlert, setMonsterAlert] = useState(false);
-  const [message, setMessage] = useState('');
+  const worldRef = useRef<World>(createWorld());
+  const stageRef = useRef<HTMLDivElement>(null);
+  const [, redraw] = useReducer((n: number) => n + 1, 0);
 
-  // Timer
   useEffect(() => {
-    if (gameState !== 'playing') return;
-    const timer = setInterval(() => {
-      setTimeLeft(prev => {
-        if (prev <= 1) {
-          setGameState('win');
-          return 0;
-        }
-        return prev - 1;
-      });
-    }, 1000);
-    return () => clearInterval(timer);
-  }, [gameState]);
-
-  // Auto-open door when player moves away
-  useEffect(() => {
-    if (playerPosition === 'left' && doorsClosed.left) {
-      const timeout = setTimeout(() => {
-        setDoorsClosed(prev => ({ ...prev, left: false }));
-        setMessage('Левая дверь автоматически открылась');
-      }, 2000);
-      return () => clearTimeout(timeout);
-    } else if (playerPosition === 'right' && doorsClosed.right) {
-      const timeout = setTimeout(() => {
-        setDoorsClosed(prev => ({ ...prev, right: false }));
-        setMessage('Правая дверь автоматически открылась');
-      }, 2000);
-      return () => clearTimeout(timeout);
-    }
-  }, [playerPosition, doorsClosed]);
-
-  const setSingleDoorClosed = useCallback((side: 'left' | 'right') => {
-    setDoorsClosed(prev => ({ ...prev, [side]: true }));
+    let frame = 0;
+    let last = performance.now();
+    const loop = (now: number) => {
+      const dt = Math.min((now - last) / 1000, 0.05);
+      last = now;
+      const w = worldRef.current;
+      if (w.phase !== 'menu') {
+        updateWorld(w, dt);
+        redraw();
+      }
+      frame = requestAnimationFrame(loop);
+    };
+    frame = requestAnimationFrame(loop);
+    return () => cancelAnimationFrame(frame);
   }, []);
 
-
-  // Monster spawning logic
-  const spawnMonster = useCallback(() => {
-    setMonsters({
-      doorLeft: Math.random() < 0.3,
-      doorRight: Math.random() < 0.3,
-      cabinet: Math.random() < 0.15, // Less frequent for cabinet
-      visible: false,
-    });
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const w = worldRef.current;
+      if (w.phase !== 'playing') return;
+      switch (e.code) {
+        case 'ArrowLeft':
+        case 'KeyA':
+          turn(w, -1);
+          break;
+        case 'ArrowRight':
+        case 'KeyD':
+          turn(w, 1);
+          break;
+        case 'KeyQ':
+          if (w.view === 0) toggleEntrance(w, 'left');
+          break;
+        case 'KeyE':
+          if (w.view === 2) toggleEntrance(w, 'right');
+          break;
+        case 'Space':
+          if (w.view === 1) toggleEntrance(w, 'closet');
+          break;
+        default:
+          return;
+      }
+      e.preventDefault();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
   }, []);
 
-  // Spawn monster periodically
-  useEffect(() => {
-    if (gameState !== 'playing') return;
-    const spawnInterval = setInterval(spawnMonster, 8000);
-    return () => clearInterval(spawnInterval);
-  }, [gameState, spawnMonster]);
-
-  // Check for monster visibility (only with flashlight)
-  useEffect(() => {
-    if (flashlight && playerPosition === 'left' && monsters.doorLeft) {
-      setMonsterAlert(true);
-      setMessage('МОНСТР В ЛЕВОЙ ДВЕРИ!');
-    } else if (flashlight && playerPosition === 'right' && monsters.doorRight) {
-      setMonsterAlert(true);
-      setMessage('МОНСТР В ПРАВОЙ ДВЕРИ!');
-    } else if (flashlight && cabinetOpen && monsters.cabinet) {
-      setMonsterAlert(true);
-      setMessage('МОНСТР В ШКАФУ!');
-    } else {
-      setMonsterAlert(false);
-      if (message.includes('МОНСТР')) {
-        setMessage('');
-      }
-    }
-
-    // Game over check - monster alert too long without action
-    if (monsterAlert) {
-      const timeout = setTimeout(() => {
-        if (monsterAlert && gameState === 'playing') {
-          setGameState('gameover');
-        }
-      }, 5000);
-      return () => clearTimeout(timeout);
-    }
-  }, [monsters, playerPosition, cabinetOpen, doorsClosed, monsterAlert, gameState, flashlight]);
-
-  const handleKeyDown = useCallback((e: KeyboardEvent) => {
-    if (e.key === 'ArrowLeft') {
-      setPlayerPosition('left');
-      setMessage('Подходит к левой двери');
-    } else if (e.key === 'ArrowRight') {
-      setPlayerPosition('right');
-      setMessage('Подходит к правой двери');
-    } else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
-      setPlayerPosition('center');
-      setMessage('Возвращается в центр');
-    } else if (e.key === 'Space') {
-      if (playerPosition === 'left') {
-        setDoorsClosed(prev => ({ ...prev, left: !prev.left }));
-        setMessage(doorsClosed.left ? 'Левая дверь открыта' : 'Левая дверь закрыта!');
-        // Monster goes away when door is closed
-        if (doorsClosed.left) {
-          setMonsters(prev => ({ ...prev, doorLeft: false }));
-        }
-      } else if (playerPosition === 'right') {
-        setDoorsClosed(prev => ({ ...prev, right: !prev.right }));
-        setMessage(doorsClosed.right ? 'Правая дверь открыта' : 'Правая дверь закрыта!');
-        if (doorsClosed.right) {
-          setMonsters(prev => ({ ...prev, doorRight: false }));
-        }
-      } else {
-        setCabinetOpen(prev => !prev);
-        setMessage(cabinetOpen ? 'Шкаф закрыт' : 'Шкаф открыт');
-      }
-    } else if (e.key === 'KeyF') {
-      setFlashlight(prev => !prev);
-      setMessage(flashlight ? 'Фонарик выключен' : 'Фонарик включен!');
-    }
-  }, [playerPosition, doorsClosed, cabinetOpen, monsterAlert]);
-
-  useEffect(() => {
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [handleKeyDown]);
-
-  const formatTime = (seconds: number) => {
-    const m = Math.floor(seconds / 60);
-    const s = seconds % 60;
-    return `${m}:${s.toString().padStart(2, '0')}`;
+  const toStage = (clientX: number, clientY: number) => {
+    const rect = stageRef.current?.getBoundingClientRect();
+    if (!rect) return null;
+    return {
+      x: ((clientX - rect.left) / rect.width) * 1000,
+      y: ((clientY - rect.top) / rect.height) * 600,
+    };
   };
 
-  const restartGame = () => {
-    setGameState('playing');
-    setTimeLeft(300);
-    setMonsters({ doorLeft: false, doorRight: false, cabinet: false, visible: false });
-    setFlashlight(false);
-    setDoorsClosed({ left: false, right: false });
-    setCabinetOpen(false);
-    setPlayerPosition('center');
-    setMonsterAlert(false);
-    setMessage('');
-    setGameStarted(true);
+  const onPointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
+    const w = worldRef.current;
+    if (w.phase !== 'playing') return;
+    const p = toStage(e.clientX, e.clientY);
+    if (!p) return;
+    e.currentTarget.setPointerCapture(e.pointerId);
+    w.pointer = { x: p.x, y: p.y, down: true };
   };
 
-  // Start screen - shown before game begins
-  if (!gameStarted) {
+  const onPointerMove = (e: ReactPointerEvent<HTMLDivElement>) => {
+    const p = toStage(e.clientX, e.clientY);
+    if (!p) return;
+    const w = worldRef.current;
+    w.pointer.x = p.x;
+    w.pointer.y = p.y;
+  };
+
+  const onPointerUp = () => {
+    worldRef.current.pointer.down = false;
+  };
+
+  const start = () => {
+    initAudio();
+    startNight(worldRef.current);
+    redraw();
+  };
+
+  const w = worldRef.current;
+
+  if (w.phase === 'menu') {
     return (
-      <>
-        <style>{`
-          .start-screen { display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 100vh; background: linear-gradient(to bottom, #0a0a0a, #1a0a0a); color: white; font-family: 'Courier New', monospace; text-align: center; }
-          .start-screen h1 { font-size: 48px; color: #ff3333; text-shadow: 0 0 20px #ff0000; margin-bottom: 20px; }
-          .start-screen p { font-size: 20px; margin: 10px 0; color: #aaa; }
-          .start-btn { padding: 20px 40px; font-size: 24px; background: #3a2a2a; color: white; border: 3px solid #ff6600; cursor: pointer; margin-top: 30px; font-family: 'Courier New', monospace; transition: all 0.3s; }
-          .start-btn:hover { background: #5a3a2a; box-shadow: 0 0 20px #ff6600; }
-        `}</style>
-        <div className="start-screen">
-          <h1>🏚️ Хоррор Игра</h1>
-          <p>Выживите 5 минут в детской комнате</p>
-          <p>Монстры появляются в дверях и шкафу</p>
-          <p>Используйте фонарик чтобы увидеть монстров!</p>
-          <button className="start-btn" onClick={() => setGameStarted(true)}>Начать игру</button>
+      <div className="app">
+        <div className="card">
+          <h1>Ночь в детской</h1>
+          <p>Ты в кровати. Из коридора и из шкафа что-то приходит. Продержись до шести утра.</p>
+          <ul className="howto">
+            <li>
+              <kbd>A</kbd>/<kbd>D</kbd> или <kbd>←</kbd>/<kbd>→</kbd> — смотреть по сторонам
+            </li>
+            <li>
+              <kbd>Q</kbd> / <kbd>E</kbd> — закрыть левую / правую дверь, <kbd>Пробел</kbd> — шкаф
+            </li>
+            <li>Зажми кнопку мыши или палец на экране — фонарик. Води им, чтобы светить</li>
+            <li>Монстр в проёме отступает, если посветить на него около секунды</li>
+            <li>Не дай ему добраться до кровати. Закрытая дверь его задержит</li>
+          </ul>
+          <button className="big-btn" onClick={start}>
+            Начать ночь
+          </button>
         </div>
-      </>
+      </div>
     );
   }
 
+  if (w.phase === 'jumpscare') {
+    return <Jumpscare kind={w.scareKind} />;
+  }
+
+  if (w.phase === 'gameover') {
+    return (
+      <div className="app">
+        <div className="card lose">
+          <h1>Тебя нашли</h1>
+          <p>Ты продержался до {CLOCK[w.hour]}.</p>
+          <button className="big-btn" onClick={start}>
+            Попробовать снова
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  if (w.phase === 'win') {
+    return (
+      <div className="app">
+        <div className="card win">
+          <h1>Шесть утра</h1>
+          <p>Ты пережил эту ночь. Солнце встаёт над городом.</p>
+          <button className="big-btn" onClick={start}>
+            Ещё одна ночь
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  const radius = LIGHT_RADIUS * (w.battery < 20 ? 0.75 + Math.random() * 0.25 : 1);
+  const viewEntrance = VIEW_ENTRANCE[w.view];
+  const actionEntrance = w.entrances[viewEntrance];
+  const leftRush = isRushing(w.entrances.left);
+  const rightRush = isRushing(w.entrances.right);
+
   return (
-    <div className="game-container">
-      {gameState === 'playing' && (
-        <>
-          {/* Timer display */}
-          <div className="timer">{formatTime(timeLeft)}</div>
+    <div className="app">
+      <div className="stage" ref={stageRef} onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerUp} onContextMenu={(e) => e.preventDefault()}>
+        <Scene world={w} />
+        <div className="darkness" style={darkness(w, radius)} />
+        <div className="vignette" />
 
-          {/* Message display */}
-          {message && <div className="message">{message}</div>}
-
-          {/* Monster alert */}
-          {monsterAlert && <div className="monster-alert">⚠️ ОН ЗДЕСЬ! ⚠️</div>}
-
-          {/* Room scene */}
-          <div className="room">
-            {/* Lamp light effect */}
-            <div className={`lamp ${flashlight ? 'on' : ''}`}></div>
-
-            {/* Left door */}
-            <div className={`door left-door ${doorsClosed.left ? 'closed' : ''} ${playerPosition === 'left' ? 'focused' : ''}`} onClick={() => setPlayerPosition('left')}>
-              {flashlight && monsters.doorLeft && !doorsClosed.left && (
-                <div className="monster">👹</div>
-              )}
-              <div className="door-frame"></div>
-            </div>
-
-            {/* Right door */}
-            <div className={`door right-door ${doorsClosed.right ? 'closed' : ''} ${playerPosition === 'right' ? 'focused' : ''}`} onClick={() => setPlayerPosition('right')}>
-              {flashlight && monsters.doorRight && !doorsClosed.right && (
-                <div className="monster">👹</div>
-              )}
-              <div className="door-frame"></div>
-            </div>
-
-            {/* Cabinet */}
-            <div className={`cabinet ${cabinetOpen ? 'open' : ''} ${playerPosition === 'center' ? 'focused' : ''}`} onClick={() => setPlayerPosition('center')}>
-              {flashlight && monsters.cabinet && cabinetOpen && (
-                <div className="monster">👹</div>
-              )}
-              <div className="cabinet-doors"></div>
-            </div>
-
-            {/* Player indicator */}
-            <div className={`player ${playerPosition}`}></div>
+        <div className="hud-top">
+          <div className="clock">{CLOCK[w.hour]}</div>
+          <div className={`battery${w.battery < 20 ? ' low' : ''}`}>
+            <span style={{ width: `${w.battery}%` }} />
           </div>
-
-          {/* Action buttons */}
-          <div className="action-buttons">
-            {playerPosition === 'left' && (
-              <>
-                <button className="action-btn flashlight-btn" onClick={() => {
-                  setFlashlight(prev => !prev);
-                  setMessage(flashlight ? 'Фонарик выключен' : 'Фонарик включен!');
-                }}>
-                  🔦 Фонарик
-                </button>
-                <button className="action-btn door-btn" onClick={() => {
-                  if (!doorsClosed.left) {
-                    setSingleDoorClosed('left');
-                    setMessage('Левая дверь закрыта!');
-                    setMonsters(prev => ({ ...prev, doorLeft: false }));
-                  } else {
-                    setMessage('Дверь автоматически откроется когда вы отойдете');
-                  }
-                }}>
-                  {doorsClosed.left ? '🚪 Открыть дверь' : '🔒 Закрыть дверь'}
-                </button>
-              </>
-            )}
-            {playerPosition === 'right' && (
-              <>
-                <button className="action-btn flashlight-btn" onClick={() => {
-                  setFlashlight(prev => !prev);
-                  setMessage(flashlight ? 'Фонарик выключен' : 'Фонарик включен!');
-                }}>
-                  🔦 Фонарик
-                </button>
-                <button className="action-btn door-btn" onClick={() => {
-                  if (!doorsClosed.right) {
-                    setSingleDoorClosed('right');
-                    setMessage('Правая дверь закрыта!');
-                    setMonsters(prev => ({ ...prev, doorRight: false }));
-                  } else {
-                    setMessage('Дверь автоматически откроется когда вы отойдете');
-                  }
-                }}>
-                  {doorsClosed.right ? '🚪 Открыть дверь' : '🔒 Закрыть дверь'}
-                </button>
-              </>
-            )}
-            {playerPosition === 'center' && (
-              <>
-                <button className="action-btn flashlight-btn" onClick={() => {
-                  setFlashlight(prev => !prev);
-                  setMessage(flashlight ? 'Фонарик выключен' : 'Фонарик включен!');
-                }}>
-                  🔦 Фонарик
-                </button>
-                <button className="action-btn cabinet-btn" onClick={() => {
-                  setCabinetOpen(prev => !prev);
-                  setMessage(cabinetOpen ? 'Шкаф закрыт' : 'Шкаф открыт');
-                }}>
-                  {cabinetOpen ? '🚪 Закрыть шкаф' : '📦 Открыть шкаф'}
-                </button>
-              </>
-            )}
-          </div>
-
-          {/* Controls hint */}
-          <div className="controls">
-            ← → : Перемещение | ↑ ↓ : Центр | Кнопки внизу экрана
-          </div>
-        </>
-      )}
-
-      {gameState === 'gameover' && (
-        <div className="game-over">
-          <h1>СКРАЙМЕР!</h1>
-          <p>Вы не выдержали страх...</p>
-          <button onClick={restartGame}>Начать заново</button>
+          <div className="timer">{formatRemaining(w.time)}</div>
         </div>
-      )}
 
-      {gameState === 'win' && (
-        <div className="game-win">
-          <h1>ВЫ ВЫЖИЛИ!</h1>
-          <p>5 минут прошли. Вы победили страх.</p>
-          <button onClick={restartGame}>Играть снова</button>
-        </div>
-      )}
+        {w.message && (
+          <div key={w.message.id} className="phone">
+            {w.message.text}
+          </div>
+        )}
+
+        {leftRush && w.view !== 0 && <div className="edge left" />}
+        {rightRush && w.view !== 2 && <div className="edge right" />}
+      </div>
+
+      <div className="status">
+        {ENTRANCE_ORDER.map((id) => {
+          const e = w.entrances[id];
+          const s = statusOf(e);
+          return (
+            <span key={id} className={`chip ${s.cls}`}>
+              {LABELS[id]}: {e.open ? 'открыта' : 'закрыта'} · {s.text}
+            </span>
+          );
+        })}
+      </div>
+
+      <div className="controls">
+        <button className="ctrl" tabIndex={-1} disabled={w.view === 0} onClick={() => turn(w, -1)}>
+          ◀ Влево
+        </button>
+        <button className="ctrl accent" tabIndex={-1} onClick={() => toggleEntrance(w, viewEntrance)}>
+          {LABELS[viewEntrance]}: {actionEntrance.open ? 'закрыть' : 'открыть'}
+        </button>
+        <button className="ctrl" tabIndex={-1} disabled={w.view === 2} onClick={() => turn(w, 1)}>
+          Вправо ▶
+        </button>
+      </div>
+
+      <p className="hint">Зажми мышь или палец на сцене, чтобы светить фонариком. Батарея: {Math.round(w.battery)}%</p>
     </div>
   );
 }
